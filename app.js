@@ -479,6 +479,8 @@ async function startMarker() {
   }
 }
 
+window.addEventListener('error', () => { try { say('حدثت مشكلة صغيرة. حدّث الصفحة بالضغط على Ctrl وF5 معاً.', 'bad'); } catch (e) { /* لا شيء */ } });
+
 resize();
 requestAnimationFrame(frame);
 
