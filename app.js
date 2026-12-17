@@ -192,23 +192,23 @@ function onNamePick(mesh, x, y) {
     mesh.userData.labeled = true;
     mesh.userData.pulse = 1;
     addLabel(mesh, SOLIDS[key].name);
-    pop('أحسنت!', x, y);
+    pop('صحيح', x, y);
     state.nameIdx++;
     if (state.nameIdx >= 4) {
       $('counter').textContent = num(4) + ' من ' + num(4);
       state.mode = 'name-done';
-      say('رائع! اصطدت المجسمات الأربعة كلها: كرة، ومكعب، ومخروط، وأسطوانة. هل أنت جاهز لصيد الأوجه؟', 'good');
-      setBtn('هيا إلى الأوجه', startFaces);
+      say('اصطدت المجسمات الأربعة كلها: كرة، ومكعب، ومخروط، وأسطوانة. التالي: صيد الأوجه.', 'good');
+      setBtn('التالي: صيد الأوجه', startFaces);
     } else {
       askName();
-      say('أحسنت! ' + (SOLIDS[key].fem ? 'هذه هي ' : 'هذا هو ') + SOLIDS[key].name + '. الآن اصطد ' + SOLIDS[state.nameOrder[state.nameIdx]].name + '.', 'good');
+      say('إجابة صحيحة. ' + (SOLIDS[key].fem ? 'هذه هي ' : 'هذا هو ') + SOLIDS[key].name + '. الآن اصطد ' + SOLIDS[state.nameOrder[state.nameIdx]].name + '.', 'good');
     }
   } else {
     sfx.bad();
     state.nameWrong++; state.totalWrong++;
     mesh.userData.shake = 1;
-    pop('جرّب مرة أخرى', x, y, true);
-    let t = (SOLIDS[key].fem ? 'هذه هي ' : 'هذا هو ') + SOLIDS[key].name + '، وليس ' + SOLIDS[target].name + '. جرّب مجسماً آخر.';
+    pop('حاول مرة أخرى', x, y, true);
+    let t = (SOLIDS[key].fem ? 'هذه هي ' : 'هذا هو ') + SOLIDS[key].name + '، وليس ' + SOLIDS[target].name + '. اختر مجسماً آخر.';
     if (state.nameWrong >= 2) {
       t += ' تلميح: ' + SOLIDS[target].hint;
       state.hintCount++;
@@ -263,7 +263,7 @@ function onFacePick(hit, x, y) {
     sfx.good(); m.userData.pulse = 1;
     pop('وجه!', x, y);
     updateCounter();
-    say('وجه مستوٍ! اصطدت ' + num(m.userData.caught.size) + '. تابع البحث.', 'good');
+    say('هذا وجه مستوٍ. عدد الأوجه التي اصطدتها: ' + num(m.userData.caught.size) + '. تابع البحث.', 'good');
     if (m.userData.caught.size === SOLIDS[key].flat.length) setTimeout(finishFaces, 700);
   } else {
     sfx.bad(); state.totalWrong++;
@@ -287,10 +287,10 @@ function finishFaces() {
   state.mode = 'face-done';
   m.userData.spin = true;
   const texts = {
-    cube: 'رائع! للمكعب ' + num(6) + ' أوجه مستوية.',
-    cylinder: 'ممتاز! للأسطوانة وجهان مستويان، واحد من أعلى وآخر من أسفل. أما سطحها الجانبي فمنحنٍ وليس وجهاً.',
-    cone: 'أحسنت! للمخروط وجه واحد مستوٍ، هو القاعدة. تذكر: الأسطوانة لها وجهان، والمخروط له وجه واحد فقط.',
-    sphere: 'أحسنت! سطح الكرة كله منحنٍ، فلا وجه لها. عدد أوجه الكرة صفر.',
+    cube: 'للمكعب ' + num(6) + ' أوجه مستوية.',
+    cylinder: 'للأسطوانة وجهان مستويان، واحد من أعلى وآخر من أسفل. أما سطحها الجانبي فمنحنٍ وليس وجهاً.',
+    cone: 'للمخروط وجه واحد مستوٍ، هو القاعدة. الأسطوانة لها وجهان، والمخروط له وجه واحد فقط.',
+    sphere: 'سطح الكرة كله منحنٍ، فلا وجه لها. عدد أوجه الكرة صفر.',
   };
   say(texts[key], 'good');
   const last = state.faceIdx === state.faceOrder.length - 1;
@@ -306,7 +306,7 @@ function startDone() {
   const w = state.totalWrong;
   const stars = w <= 2 ? 3 : w <= 6 ? 2 : 1;
   $('stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('doneText').textContent = 'اصطدت أوجه المكعب والأسطوانة والمخروط، وعرفت أن الكرة بلا أوجه. هكذا تعدّ أوجه المجسمات!';
+  $('doneText').textContent = 'اصطدت أوجه المكعب والأسطوانة والمخروط، والكرة بلا أوجه.';
   $('done').classList.remove('hidden');
   $('card').classList.add('hidden');
   $('hud').classList.add('hidden');
