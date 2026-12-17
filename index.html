@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>صائد الأوجه</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="bg"></div>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<div id="pops"></div>
+<div id="lost" class="hidden">وجّه الكاميرا إلى ورقة العلامة</div>
+
+<section id="start" class="screen">
+  <div class="panel">
+    <h1>صائد الأوجه</h1>
+    <p>مرحباً أيها المهندس الصغير! ستظهر أمامك مجسمات تطفو في الهواء. ابحث عنها واصطدها بإصبعك، ثم تعلّم كيف تصطاد أوجهها.</p>
+    <button id="startMarker" class="big">ابدأ مع ورقة العلامة</button>
+    <a class="small" href="data/HIRO.jpg" target="_blank">افتح العلامة لتطبعها أو لتعرضها على شاشة أخرى</a>
+    <button id="startCam" class="big alt">كاميرا بلا علامة</button>
+    <button id="startNoCam" class="big alt">جرّب بدون كاميرا</button>
+    <p class="small">مع ورقة العلامة تقف المجسمات فوقها كأنها على الطاولة. يعمل الصيد بالكاميرا عندما يُفتح الرابط على الهاتف عبر HTTPS ونسمح للمتصفح باستعمال الكاميرا. لن تُحفظ أي صورة.</p>
+  </div>
+</section>
+
+<header id="hud" class="hidden">
+  <div id="stage">المرحلة ١</div>
+  <div id="counter"></div>
+</header>
+
+<section id="card" class="hidden">
+  <p id="msg"></p>
+  <button id="btn" class="big hidden"></button>
+</section>
+
+<section id="done" class="screen hidden">
+  <div class="panel">
+    <h1>أحسنت يا مهندس!</h1>
+    <div id="stars" aria-label="النجوم"></div>
+    <p id="doneText"></p>
+    <table>
+      <thead><tr><th>المجسم</th><th>عدد الأوجه المستوية</th></tr></thead>
+      <tbody>
+        <tr><td>المكعب</td><td>٦</td></tr>
+        <tr><td>الأسطوانة</td><td>٢</td></tr>
+        <tr><td>المخروط</td><td>١</td></tr>
+        <tr><td>الكرة</td><td>٠</td></tr>
+      </tbody>
+    </table>
+    <button id="again" class="big alt">العب مرة أخرى</button>
+    <p class="small">ارجع الآن إلى الكتاب وأكمل رحلتك.</p>
+  </div>
+</section>
+
+<script type="importmap">{"imports":{"three":"./libs/three.module.js"}}</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
