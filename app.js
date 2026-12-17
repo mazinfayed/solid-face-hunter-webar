@@ -435,12 +435,6 @@ $('startCam').addEventListener('click', async () => {
   if (!ok) say('تعذّر تشغيل الكاميرا، فسنلعب على خلفية زرقاء. ' + msg.textContent);
 });
 $('startNoCam').addEventListener('click', begin);
-$('startMarker').addEventListener('click', async () => {
-  const ok = await startMarker();
-  begin();
-  if (!ok) say('تعذّر تشغيل وضع العلامة، فسنلعب بدونها. ' + msg.textContent);
-});
-
 /* ---------- وضع العلامة (AR.js): المجسمات تقف فوق ورقة العلامة ---------- */
 const lostEl = $('lost');
 function arResize() {
