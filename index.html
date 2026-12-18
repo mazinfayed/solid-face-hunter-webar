@@ -5,16 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>صائد الأوجه</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
 <div id="bg"></div>
 <canvas id="gl"></canvas>
-<div id="labels"></div>
-<div id="pops"></div>
-<div id="lost" class="hidden">وجّه الكاميرا إلى ورقة العلامة</div>
-
 <section id="start" class="screen">
   <div class="panel">
     <div class="badge">لعبة واقع معزز AR على الويب</div>
@@ -22,13 +18,23 @@
     <p>في هذه اللعبة تظهر مجسمات تطفو في المكان الحقيقي. اصطد المجسمات بإصبعك، ثم اصطد أوجهها المستوية.</p>
     <button id="startCam" class="big">العب مع الكاميرا</button>
     <button id="startNoCam" class="big alt">العب بدون كاميرا</button>
+    <p id="support" class="support"></p>
+    <button id="startMarker" class="big alt hidden">العب مع ورقة العلامة</button>
+    <a id="markerLink" class="small hidden" href="data/HIRO.jpg" target="_blank">افتح العلامة لتطبعها أو لتعرضها على شاشة أخرى</a>
     <p class="small">مع الكاميرا اسمح للمتصفح باستعمالها حتى ترى المجسمات في مكانك. لن تُحفظ أي صورة.</p>
   </div>
 </section>
 
+<div id="overlay">
+<div id="gesture"></div>
+<div id="labels"></div>
+<div id="pops"></div>
+<div id="lost" class="hidden">وجّه الكاميرا إلى ورقة العلامة</div>
+<div id="toast" class="hidden"></div>
 <header id="hud" class="hidden">
   <div id="stage">المرحلة ١</div>
   <div id="counter"></div>
+  <button id="replace" class="hidden">غيّر المكان</button>
 </header>
 
 <section id="card" class="hidden">
@@ -54,8 +60,9 @@
     <p class="small">ارجع الآن إلى الكتاب وأكمل رحلتك.</p>
   </div>
 </section>
+</div>
 
 <script type="importmap">{"imports":{"three":"./libs/three.module.js"}}</script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

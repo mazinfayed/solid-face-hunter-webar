@@ -41,12 +41,35 @@ scene.add(world);
 let activeCamera = camera;
 const ar = { on: false, source: null, context: null, root: null, smooth: null, camera: null, controls: null };
 
+const xr = { on: false, supported: false, session: null, hitSource: null, placed: false, reticle: null, pending: null };
+const gyro = { on: false, last: null, handler: null };
+let baseScale = 1, userScale = 1;
+const clampScale = (v) => Math.min(3, Math.max(0.4, v));
+function applyScale() { world.scale.setScalar(baseScale * userScale); }
+const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+const q0 = new THREE.Quaternion(), zee = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler();
+function orientToQuat(out, a, b, g) {
+  const d = THREE.MathUtils.degToRad;
+  const orient = d((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+  eul.set(d(b), d(a), -d(g), 'YXZ');
+  out.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -orient));
+}
+// الكاميرا التي يُحسب بها الشعاع والإسقاط
+function rayCam() {
+  if (xr.on) { const c = renderer.xr.getCamera(); return (c.cameras && c.cameras[0]) || c; }
+  return activeCamera;
+}
+function viewRect() {
+  return xr.on ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : canvas.getBoundingClientRect();
+}
 let fitW = 1.9, fitH = 2.2; // نصف العرض والارتفاع المطلوب إظهارهما عند z = 0
 function resize() {
+  if (xr.on) return;
   if (ar.on) return arResize();
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  if (gyro.on) { camera.position.set(0, 0, 0); camera.updateProjectionMatrix(); return; }
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, 0, Math.max(fitH / t, fitW / (t * camera.aspect)));
   camera.updateProjectionMatrix();
@@ -126,8 +149,17 @@ let nameSolids = [];  // أربعة مجسمات في المرحلة الأول�
 let faceSolid = null; // المجسم الحالي في المرحلة الثانية
 let btnAction = null;
 
+let toastTimer = null;
+function toast(text, ms = 9000) {
+  const t = $('toast'); t.textContent = text; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+}
 const msg = $('msg'), btn = $('btn'), card = $('card');
 function say(text, kind) {
+  if (xr.on && !xr.placed) {
+    xr.pending = { text, kind };
+    text = 'حرّك الهاتف ببطء حتى تظهر دائرة بيضاء على سطح، ثم المس الشاشة لوضع المجسمات.'; kind = null;
+  }
   msg.textContent = text;
   card.classList.remove('good', 'bad');
   if (kind) card.classList.add(kind);
@@ -232,7 +264,6 @@ function nextFaceSolid(first) {
   fitW = 1.7; fitH = 3.0; resize();
   const m = makeSolid(key);
   m.rotation.set(0.55, 0.6, 0);
-  m.userData.spin = true;
   place(m, 0, 0);
   world.add(m); faceSolid = m;
   state.mode = 'face-hunt';
@@ -285,7 +316,6 @@ function finishFaces() {
   }
   sfx.win();
   state.mode = 'face-done';
-  m.userData.spin = true;
   const texts = {
     cube: 'للمكعب ' + num(6) + ' أوجه مستوية.',
     cylinder: 'للأسطوانة وجهان مستويان، واحد من أعلى وآخر من أسفل. أما سطحها الجانبي فمنحنٍ وليس وجهاً.',
@@ -333,48 +363,72 @@ function updateLabels() {
     const el = m.userData.labelEl;
     if (!el) continue;
     m.getWorldPosition(tmp);
-    tmp.project(activeCamera);
-    const r = canvas.getBoundingClientRect();
+    tmp.project(rayCam());
+    const r = viewRect();
     el.style.left = (r.left + (tmp.x + 1) / 2 * r.width) + 'px';
     el.style.top = (r.top + (1 - tmp.y) / 2 * r.height + (ar.on ? 38 : 62)) + 'px';
-    el.style.display = ar.on && !ar.smooth.object3d.visible ? 'none' : '';
+    el.style.display = (ar.on && !ar.smooth.object3d.visible) || (xr.on && !xr.placed) || tmp.z > 1 ? 'none' : '';
   }
 }
 
-/* ---------- اللمس: نقرة للصيد، سحب للتدوير ---------- */
+/* ---------- اللمس: نقرة للصيد، سحب بإصبع للتدوير، إصبعان للتكبير ---------- */
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: 0 };
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
-  drag.lx = e.clientX; drag.ly = e.clientY;
-  drag.moved += Math.abs(dx) + Math.abs(dy);
-  if (faceSolid && state.mode === 'face-hunt' && drag.moved > 8) {
-    faceSolid.userData.spin = false;
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * 0.012, dx * 0.012, 0, 'XYZ'));
-    faceSolid.quaternion.premultiply(q);
-  }
-});
-canvas.addEventListener('pointerup', (e) => {
-  const d = drag; drag = null;
-  if (!d || d.moved > 10) return;
-  handleTap(e.clientX, e.clientY);
-});
-canvas.addEventListener('pointercancel', () => { drag = null; });
+const pts = new Map();
+let drag = null, pinch = null;
+const dist2 = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+function attachGestures(el) {
+  el.addEventListener('pointerdown', (e) => {
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* لا شيء */ }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) drag = { lx: e.clientX, ly: e.clientY, moved: 0 };
+    else if (pts.size === 2) { drag = null; pinch = { d: dist2(), s: userScale }; }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) { userScale = clampScale(pinch.s * dist2() / pinch.d); applyScale(); return; }
+    if (!drag) return;
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    drag.lx = e.clientX; drag.ly = e.clientY;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved <= 8) return;
+    if (faceSolid && state.mode === 'face-hunt') {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * 0.012, dx * 0.012, 0, 'XYZ'));
+      faceSolid.quaternion.premultiply(q);
+    } else if (nameSolids.length) {
+      world.rotation.y += dx * 0.01;
+    }
+  });
+  const end = (e) => {
+    const was = pts.size;
+    pts.delete(e.pointerId);
+    const d = drag;
+    if (pts.size < 2) pinch = null;
+    if (was === 1 && d && d.moved <= 10 && e.type === 'pointerup') { drag = null; onTap(e.clientX, e.clientY); }
+    if (pts.size === 0) drag = null;
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('wheel', (e) => { e.preventDefault(); userScale = clampScale(userScale * (e.deltaY < 0 ? 1.08 : 0.92)); applyScale(); }, { passive: false });
+}
+attachGestures(canvas);
+attachGestures($('gesture'));
+
+function onTap(x, y) {
+  if (xr.on && !xr.placed) { if (xr.reticle.visible) placeXR(); return; }
+  handleTap(x, y);
+}
 
 function handleTap(x, y) {
   if (ar.on && !ar.smooth.object3d.visible) return; // العلامة غير ظاهرة
-  const r = canvas.getBoundingClientRect();
+  const r = viewRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-  // نبني الشعاع يدوياً لأن كاميرا AR.js كاميرا عادية وليست PerspectiveCamera
-  activeCamera.updateMatrixWorld();
-  ray.ray.origin.setFromMatrixPosition(activeCamera.matrixWorld);
-  ray.ray.direction.set(ndc.x, ndc.y, 0.5).unproject(activeCamera).sub(ray.ray.origin).normalize();
+  // نبني الشعاع يدوياً لأن كاميرا AR.js وكاميرا WebXR ليستا PerspectiveCamera عادية
+  const cam = rayCam();
+  cam.updateMatrixWorld();
+  ray.ray.origin.setFromMatrixPosition(cam.matrixWorld);
+  ray.ray.direction.set(ndc.x, ndc.y, 0.5).unproject(cam).sub(ray.ray.origin).normalize();
   if (state.mode === 'name-hunt') {
     const hits = ray.intersectObjects(nameSolids, false);
     if (hits.length) onNamePick(hits[0].object, x, y);
@@ -386,11 +440,10 @@ function handleTap(x, y) {
 
 /* ---------- حلقة الرسم ---------- */
 const clock = new THREE.Clock();
-function frame() {
+function frame(time, xrFrame) {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   for (const m of nameSolids) {
-    m.rotation.y += dt * 0.5;
-    m.position.y = m.userData.homeY + Math.sin(t * 1.4 + m.userData.phase) * 0.08;
+    m.position.y = m.userData.homeY; // المجسمات ثابتة، لا تتحرك إلا بإصبع التلميذ
     m.position.z = m.userData.homeZ;
     let s = 0.75;
     if (m.userData.pulse > 0) { s += Math.sin(m.userData.pulse * Math.PI * 4) * 0.08 * m.userData.pulse; m.userData.pulse = Math.max(0, m.userData.pulse - dt * 0.7); }
@@ -399,11 +452,16 @@ function frame() {
     if (m.userData.shake > 0) { m.position.x += Math.sin(t * 60) * 0.06 * m.userData.shake; m.userData.shake = Math.max(0, m.userData.shake - dt * 3); }
   }
   if (faceSolid) {
-    if (faceSolid.userData.spin) faceSolid.rotation.y += dt * 0.4;
     let s = 1;
     if (faceSolid.userData.pulse > 0) { s += Math.sin(faceSolid.userData.pulse * Math.PI * 3) * 0.06 * faceSolid.userData.pulse; faceSolid.userData.pulse = Math.max(0, faceSolid.userData.pulse - dt * 1.2); }
     faceSolid.scale.setScalar(s);
-    faceSolid.position.y = Math.sin(t * 1.2) * 0.05;
+  }
+  if (gyro.on && gyro.last) orientToQuat(camera.quaternion, gyro.last.a, gyro.last.b, gyro.last.g);
+  if (xr.on && xrFrame && xr.hitSource && !xr.placed) {
+    const res = xrFrame.getHitTestResults(xr.hitSource);
+    const pose = res.length ? res[0].getPose(renderer.xr.getReferenceSpace()) : null;
+    xr.reticle.visible = !!pose;
+    if (pose) xr.reticle.matrix.fromArray(pose.transform.matrix);
   }
   updateLabels();
   if (ar.on) {
@@ -412,7 +470,6 @@ function frame() {
     lostEl.classList.toggle('hidden', ar.smooth.object3d.visible);
   }
   renderer.render(scene, activeCamera);
-  requestAnimationFrame(frame);
 }
 
 function shuffle(a) {
@@ -429,12 +486,115 @@ function begin() {
   resize();
   startNames();
 }
-$('startCam').addEventListener('click', async () => {
-  const ok = await startCamera();
-  begin();
-  if (!ok) say('تعذّر تشغيل الكاميرا، فسنلعب على خلفية زرقاء. ' + msg.textContent);
+/* ---------- أوضاع العرض: WebXR الكامل، أو دوران الهاتف، أو الشاشة فقط ---------- */
+async function startXR() {
+  const session = await navigator.xr.requestSession('immersive-ar', {
+    requiredFeatures: ['hit-test', 'dom-overlay'],
+    domOverlay: { root: $('overlay') },
+  });
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  const viewer = await session.requestReferenceSpace('viewer');
+  xr.hitSource = await session.requestHitTestSource({ space: viewer });
+  xr.session = session;
+  const ret = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.16, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  ret.matrixAutoUpdate = false; ret.visible = false;
+  scene.add(ret); xr.reticle = ret;
+  xr.on = true; xr.placed = false;
+  world.visible = false;
+  baseScale = 0.2; userScale = 1; applyScale();
+  $('overlay').classList.add('xr');
+  $('replace').classList.remove('hidden');
+  session.addEventListener('end', () => {
+    xr.on = false; renderer.xr.enabled = false; world.visible = true;
+    $('overlay').classList.remove('xr'); $('replace').classList.add('hidden');
+    say('انتهت جلسة الواقع المعزز.');
+    setBtn('ابدأ من جديد', () => location.reload());
+  });
+}
+function placeXR() {
+  world.position.setFromMatrixPosition(xr.reticle.matrix);
+  const camPos = renderer.xr.getCamera().getWorldPosition(new THREE.Vector3());
+  world.rotation.y = Math.atan2(camPos.x - world.position.x, camPos.z - world.position.z);
+  world.position.y += 0.35; // ترتفع المجسمات قليلاً فوق السطح
+  world.visible = true; xr.reticle.visible = false; xr.placed = true;
+  if (xr.pending) say(xr.pending.text, xr.pending.kind);
+  toast('المجسمات ثابتة في مكانها. امشِ حولها. اسحب بإصبع لتدويرها، وبإصبعين لتكبيرها وتصغيرها.');
+}
+$('replace').addEventListener('click', () => {
+  if (!xr.on) return;
+  xr.placed = false; world.visible = false; say(msg.textContent);
 });
-$('startNoCam').addEventListener('click', begin);
+
+async function startGyro() {
+  if (!('DeviceOrientationEvent' in window)) return false;
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return false;
+    }
+  } catch (e) { return false; }
+  return new Promise((res) => {
+    let settled = false;
+    const h = (e) => {
+      if (e.alpha == null || e.beta == null) { if (!settled) { settled = true; window.removeEventListener('deviceorientation', h); res(false); } return; }
+      gyro.last = { a: e.alpha, b: e.beta, g: e.gamma || 0 };
+      if (!settled) { settled = true; res(true); }
+    };
+    window.addEventListener('deviceorientation', h);
+    gyro.handler = h;
+    setTimeout(() => { if (!settled) { settled = true; window.removeEventListener('deviceorientation', h); res(false); } }, 1500);
+  });
+}
+function enableGyroMode() {
+  gyro.on = true;
+  camera.fov = 60; camera.position.set(0, 0, 0);
+  orientToQuat(camera.quaternion, gyro.last.a, gyro.last.b, gyro.last.g);
+  // نضع المجسمات أمام الجهاز حيث يوجّه الكاميرا الآن
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(2.4);
+  world.position.copy(fwd);
+  world.rotation.y = Math.atan2(-fwd.x, -fwd.z);
+  baseScale = 0.3; userScale = 1; applyScale();
+}
+
+const SUPPORT = {
+  xr: 'جهازك يدعم الواقع المعزز الكامل: تثبّت المجسمات على سطح حقيقي وتمشي حولها.',
+  gyro: 'جهازك لا يدعم الواقع المعزز الكامل. تدير هاتفك لترى المجسمات حولك، وتكبّرها وتدوّرها بأصابعك. للمشي حول المجسم استعمل ورقة العلامة.',
+  basic: 'جهازك لا يدعم الواقع المعزز. تُعرض المجسمات على الشاشة، وتدوّرها وتكبّرها بإصبعك أو بالفأرة.',
+};
+async function detectSupport() {
+  try { xr.supported = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) { xr.supported = false; }
+  const touch = navigator.maxTouchPoints > 0;
+  const kind = xr.supported ? 'xr' : (touch && 'DeviceOrientationEvent' in window ? 'gyro' : 'basic');
+  $('support').textContent = SUPPORT[kind];
+  if (kind === 'gyro') { $('startMarker').classList.remove('hidden'); $('markerLink').classList.remove('hidden'); }
+}
+const supportReady = detectSupport();
+
+$('startCam').addEventListener('click', async () => {
+  await supportReady;
+  if (xr.supported) {
+    try { await startXR(); begin(); return; } catch (e) { console.warn('WebXR failed', e); xr.on = false; }
+  }
+  const gyroOk = await startGyro();
+  const camOk = await startCamera();
+  if (gyroOk) enableGyroMode();
+  begin();
+  if (!camOk) say('تعذّر تشغيل الكاميرا، فسنلعب على خلفية زرقاء. ' + msg.textContent);
+  toast(gyroOk
+    ? 'حرّك هاتفك حولك لترى المجسمات. اسحب بإصبع لتدويرها، وبإصبعين لتكبيرها وتصغيرها. المشي حولها غير مدعوم على هذا الجهاز.'
+    : 'اسحب بإصبع لتدوير المجسمات، وبإصبعين لتكبيرها وتصغيرها.');
+});
+$('startNoCam').addEventListener('click', () => {
+  begin();
+  toast('اسحب بإصبع (أو بالفأرة) لتدوير المجسمات، وبإصبعين (أو بعجلة الفأرة) لتكبيرها وتصغيرها.');
+});
+$('startMarker').addEventListener('click', async () => {
+  const ok = await startMarker();
+  begin();
+  if (!ok) say('تعذّر تشغيل وضع العلامة، فسنلعب بدونها. ' + msg.textContent);
+  else toast('وجّه الكاميرا إلى ورقة العلامة. امشِ حول الورقة لترى المجسمات من كل الجهات.');
+});
 /* ---------- وضع العلامة (AR.js): المجسمات تقف فوق ورقة العلامة ---------- */
 const lostEl = $('lost');
 function arResize() {
@@ -467,7 +627,7 @@ async function startMarker() {
     activeCamera = arCam;
     $('bg').classList.add('off');
     smooth.add(world);
-    world.scale.setScalar(0.27);
+    baseScale = 0.27; userScale = 1; applyScale();
     world.position.set(0, 0.24, 0);
     window.addEventListener('resize', () => setTimeout(arResize, 300));
     setTimeout(arResize, 500); setTimeout(arResize, 2000);
@@ -482,11 +642,11 @@ async function startMarker() {
 window.addEventListener('error', () => { try { say('حدثت مشكلة صغيرة. حدّث الصفحة بالضغط على Ctrl وF5 معاً.', 'bad'); } catch (e) { /* لا شيء */ } });
 
 resize();
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 
 // واجهة للاختبار الآلي فقط (?test)
 if (TEST) {
   window.__THREE = THREE;
-  window.__t = { state, get nameSolids() { return nameSolids; }, get faceSolid() { return faceSolid; }, get camera() { return activeCamera; }, SOLIDS, begin, ar, startMarker,
-    project(obj) { const v = obj.getWorldPosition(new THREE.Vector3()).project(activeCamera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+  window.__t = { state, get nameSolids() { return nameSolids; }, get faceSolid() { return faceSolid; }, get camera() { return activeCamera; }, SOLIDS, begin, ar, startMarker, xr, gyro, world, get userScale() { return userScale; }, onTap,
+    project(obj) { const v = obj.getWorldPosition(new THREE.Vector3()).project(rayCam()); const r = viewRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
