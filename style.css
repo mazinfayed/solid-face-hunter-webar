@@ -43,6 +43,6 @@ a.small{display:block;margin:2px 0 8px;color:#1f7ae0}
 #overlay.xr #gesture{pointer-events:auto}
 #card,#done{pointer-events:auto}
 #overlay .screen{z-index:5}
-#toast{position:absolute;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;margin:0 auto;max-width:520px;background:#16324fe6;color:#fff;border-radius:16px;padding:10px 14px;font-size:17px;line-height:1.6;text-align:center}
+#toast{position:absolute;top:calc(112px + env(safe-area-inset-top));left:12px;right:12px;margin:0 auto;max-width:520px;background:#16324fe6;color:#fff;border-radius:16px;padding:10px 14px;font-size:17px;line-height:1.6;text-align:center}
 #replace{pointer-events:auto;position:absolute;top:calc(62px + env(safe-area-inset-top));left:12px;border:0;border-radius:14px;background:#fff;color:#1f7ae0;font:inherit;font-size:16px;font-weight:700;padding:6px 14px;box-shadow:0 2px 6px #0003}
 .support{font-size:16px;background:#eaf6ff;border-radius:12px;padding:8px 10px;margin:6px 0}

@@ -410,6 +410,7 @@ function attachGestures(el) {
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', (e) => { if (pts.delete(e.pointerId) && pts.size < 2) pinch = null; });
   el.addEventListener('wheel', (e) => { e.preventDefault(); userScale = clampScale(userScale * (e.deltaY < 0 ? 1.08 : 0.92)); applyScale(); }, { passive: false });
 }
 attachGestures(canvas);
@@ -574,7 +575,13 @@ const supportReady = detectSupport();
 $('startCam').addEventListener('click', async () => {
   await supportReady;
   if (xr.supported) {
-    try { await startXR(); begin(); return; } catch (e) { console.warn('WebXR failed', e); xr.on = false; }
+    try { await startXR(); begin(); return; } catch (e) {
+      console.warn('WebXR failed', e);
+      // نعيد كل شيء إلى حالته حتى يعمل الوضع الاحتياطي سليماً
+      xr.on = false; renderer.xr.enabled = false; world.visible = true; baseScale = 1; userScale = 1; applyScale();
+      $('overlay').classList.remove('xr'); $('replace').classList.add('hidden');
+      if (xr.session) { try { await xr.session.end(); } catch (err) { /* لا شيء */ } xr.session = null; }
+    }
   }
   const gyroOk = await startGyro();
   const camOk = await startCamera();
